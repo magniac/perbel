@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   ResponsiveContainer,
   LineChart,
@@ -13,6 +13,7 @@ import {
 
 interface PriceChartProps {
   marketId: string;
+  refreshKey?: number;
 }
 
 interface Snapshot {
@@ -21,32 +22,43 @@ interface Snapshot {
   recorded_at: string;
 }
 
-export function PriceChart({ marketId }: PriceChartProps) {
-  const [data, setData] = useState<Snapshot[]>([]);
+interface ChartPoint {
+  time: string;
+  YES: number;
+  NO: number;
+}
+
+export function PriceChart({ marketId, refreshKey }: PriceChartProps) {
+  const [chartData, setChartData] = useState<ChartPoint[]>([]);
   const [interval, setInterval] = useState("1h");
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchData = useCallback(() => {
     setLoading(true);
-    fetch(`/api/markets/${marketId}/price-history?interval=${interval}`)
+    fetch(`/api/markets/${marketId}/price-history?interval=${interval}&t=${Date.now()}`, {
+      cache: "no-store",
+    })
       .then((res) => res.json())
-      .then((d) => {
-        setData(Array.isArray(d) ? d : []);
+      .then((d: Snapshot[]) => {
+        const points = (Array.isArray(d) ? d : []).map((s) => ({
+          time: new Date(s.recorded_at).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          YES: Math.round(s.yes_price * 100) / 100,
+          NO: Math.round(s.no_price * 100) / 100,
+        }));
+        setChartData(points);
         setLoading(false);
       })
       .catch(() => setLoading(false));
   }, [marketId, interval]);
 
-  const chartData = data.map((s) => ({
-    time: new Date(s.recorded_at).toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    YES: Math.round(s.yes_price * 100) / 100,
-    NO: Math.round(s.no_price * 100) / 100,
-  }));
+  useEffect(() => {
+    fetchData();
+  }, [fetchData, refreshKey]);
 
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-lg p-5">
@@ -108,6 +120,7 @@ export function PriceChart({ marketId }: PriceChartProps) {
               stroke="#4ade80"
               strokeWidth={2}
               dot={false}
+              isAnimationActive={false}
             />
             <Line
               type="monotone"
@@ -115,6 +128,7 @@ export function PriceChart({ marketId }: PriceChartProps) {
               stroke="#f87171"
               strokeWidth={2}
               dot={false}
+              isAnimationActive={false}
             />
           </LineChart>
         </ResponsiveContainer>

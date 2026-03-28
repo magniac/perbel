@@ -1,7 +1,9 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { getMarketContract, getVaultContract, priceToNumber } from "@/lib/contracts";
+import { getMarketContract, getVaultContract, priceToNumber, userIdToAddress, usdcToNumber } from "@/lib/contracts";
 import { NextResponse } from "next/server";
 import { ethers } from "ethers";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const supabase = createClient();
@@ -41,40 +43,37 @@ export async function POST(request: Request) {
   }
 
   const marketContract = getMarketContract(market.contract_address);
+  const vault = getVaultContract(true);
   const isYes = side === "yes";
   const shares18 = ethers.parseUnits(String(shares), 18);
+  const userAddress = userIdToAddress(user.id);
 
   try {
     if (action === "buy") {
-      // Get cost estimate
-      const cost18 = isYes
-        ? await marketContract.getCost(shares18, 0n)
-        : await marketContract.getCost(0n, shares18);
-
-      // Round up to 6 decimals
-      const costUSDC = Number(cost18) / 1e12;
-      const costRounded = Math.ceil(costUSDC) / 1e6;
-
-      // Check user balance
+      // Check user has enough balance (use estimate for pre-check)
       const { data: userData } = await service
         .from("users")
         .select("usdc_balance")
         .eq("id", user.id)
         .single();
 
-      if (!userData || userData.usdc_balance < costRounded) {
+      if (!userData || userData.usdc_balance <= 0) {
         return NextResponse.json({ error: "Insufficient balance" }, { status: 400 });
       }
 
+      // Read on-chain vault balance before trade
+      const balanceBefore: bigint = await vault.getBalance(userAddress);
+
       // Execute trade via vault
-      const vault = getVaultContract(true);
-      const tx = await vault.buyFor(user.id, market.contract_address, isYes, shares18);
+      const tx = await vault.buyFor(userAddress, market.contract_address, isYes, shares18);
       const receipt = await tx.wait();
 
-      // Update off-chain state
-      const usdcAmount = costRounded;
+      // Read on-chain vault balance after trade to get actual cost
+      const balanceAfter: bigint = await vault.getBalance(userAddress);
+      const actualCost6 = balanceBefore - balanceAfter;
+      const usdcAmount = Number(actualCost6) / 1e6;
 
-      // Deduct from user balance
+      // Deduct actual cost from off-chain balance
       await service
         .from("users")
         .update({ usdc_balance: userData.usdc_balance - usdcAmount })
@@ -150,16 +149,17 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Insufficient shares" }, { status: 400 });
       }
 
+      // Read on-chain vault balance before trade
+      const balanceBefore: bigint = await vault.getBalance(userAddress);
+
       // Execute sell via vault
-      const vault = getVaultContract(true);
-      const tx = await vault.sellFor(user.id, market.contract_address, isYes, shares18);
+      const tx = await vault.sellFor(userAddress, market.contract_address, isYes, shares18);
       const receipt = await tx.wait();
 
-      // Estimate proceeds (read from chain state change)
-      const costBefore18 = isYes
-        ? await marketContract.getCost(shares18, 0n)
-        : await marketContract.getCost(0n, shares18);
-      const proceedsUSDC = Math.floor(Number(costBefore18) / 1e12) / 1e6;
+      // Read on-chain vault balance after trade to get actual proceeds
+      const balanceAfter: bigint = await vault.getBalance(userAddress);
+      const actualProceeds6 = balanceAfter - balanceBefore;
+      const proceedsUSDC = Number(actualProceeds6) / 1e6;
 
       // Update user balance
       const { data: userData } = await service

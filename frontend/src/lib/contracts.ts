@@ -21,6 +21,8 @@ const MARKET_FACTORY_ABI = [
   "function proposalCount() view returns (uint256)",
   "function treasuryBalance() view returns (uint256)",
   "function fundTreasury(uint256 amount)",
+  "event MarketProposed(uint256 indexed proposalId, string question, address proposedBy)",
+  "event MarketApproved(uint256 indexed proposalId, address marketAddress)",
 ];
 
 const PLATFORM_VAULT_ABI = [
@@ -39,13 +41,21 @@ const MOCK_USDC_ABI = [
   "function transfer(address to, uint256 amount) returns (bool)",
 ];
 
+let _provider: ethers.JsonRpcProvider | null = null;
+let _signer: ethers.Wallet | null = null;
+
 function getProvider() {
-  return new ethers.JsonRpcProvider(process.env.BASE_SEPOLIA_RPC_URL);
+  if (!_provider) {
+    _provider = new ethers.JsonRpcProvider(process.env.BASE_SEPOLIA_RPC_URL);
+  }
+  return _provider;
 }
 
 function getSigner() {
-  const provider = getProvider();
-  return new ethers.Wallet(process.env.PLATFORM_WALLET_PRIVATE_KEY!, provider);
+  if (!_signer) {
+    _signer = new ethers.Wallet(process.env.PLATFORM_WALLET_PRIVATE_KEY!, getProvider());
+  }
+  return _signer;
 }
 
 export function getMarketContract(address: string, withSigner = false) {
@@ -78,6 +88,13 @@ export function getUSDCContract(withSigner = false) {
     MOCK_USDC_ABI,
     providerOrSigner
   );
+}
+
+// Derive a deterministic Ethereum address from a Supabase user UUID.
+// Used as the on-chain identity in the custodial PlatformVault.
+export function userIdToAddress(userId: string): string {
+  const hash = ethers.keccak256(ethers.toUtf8Bytes(userId));
+  return ethers.getAddress("0x" + hash.slice(26)); // last 20 bytes
 }
 
 // Convert 18-decimal price to a display number (0-1)

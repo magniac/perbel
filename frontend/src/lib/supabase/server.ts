@@ -1,6 +1,8 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
+// Auth-aware client (reads user session from cookies)
 export function createClient() {
   const cookieStore = cookies();
 
@@ -31,15 +33,15 @@ export function createClient() {
   );
 }
 
+// Service role client for DB operations — bypasses RLS, no caching
 export function createServiceClient() {
-  return createServerClient(
+  return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
-      cookies: {
-        get() { return undefined; },
-        set() {},
-        remove() {},
+      global: {
+        fetch: (url, options = {}) =>
+          fetch(url, { ...options, cache: "no-store" }),
       },
     }
   );

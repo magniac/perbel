@@ -20,11 +20,9 @@ export default function AdminPage() {
 
   const fetchProposals = async () => {
     try {
-      const res = await fetch("/api/markets");
+      const res = await fetch("/api/admin/proposals");
       const data = await res.json();
-      // Filter for pending (the API returns active, but we need all)
-      // For admin, we'd need a separate endpoint — using what's available
-      setProposals(Array.isArray(data) ? data.filter((m: { status: string }) => m.status === "pending") : []);
+      setProposals(Array.isArray(data) ? data : []);
     } catch {
       // Fallback
     }

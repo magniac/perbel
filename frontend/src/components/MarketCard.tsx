@@ -21,7 +21,7 @@ export function MarketCard({ id, question, yesPrice, sparklineData }: MarketCard
         <div className="flex items-end justify-between">
           <div>
             <p className="text-xs text-gray-500 mb-1">YES Price</p>
-            <p className={`text-2xl font-bold ${isAboveHalf ? "text-green-400" : "text-red-400"}`}>
+            <p className="text-2xl font-bold text-green-400">
               {cents}&cent;
             </p>
           </div>

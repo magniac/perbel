@@ -47,24 +47,28 @@ contract PlatformVault {
 
     /// @notice Buy shares on a market on behalf of a user.
     function buyFor(address user, address market, bool isYes, uint256 shares) external onlyAdmin {
-        // Get cost from market
-        uint256 cost18;
+        uint256 balanceBefore = IERC20(usdcToken).balanceOf(address(this));
+
+        // Approve generously — market will only take what it needs
+        // Get a max estimate for the approval (pre-b-update cost, rounded up)
+        uint256 est18;
         if (isYes) {
-            cost18 = LSMRMarket(market).getCost(shares, 0);
+            est18 = LSMRMarket(market).getCost(shares, 0);
         } else {
-            cost18 = LSMRMarket(market).getCost(0, shares);
+            est18 = LSMRMarket(market).getCost(0, shares);
         }
+        uint256 maxCost = (est18 + 1e12 - 1) / 1e12;
+        require(userBalance[user] >= maxCost, "PlatformVault: insufficient balance");
 
-        // Convert to 6 decimals (round up)
-        uint256 costUSDC = (cost18 + 1e12 - 1) / 1e12;
-        require(userBalance[user] >= costUSDC, "PlatformVault: insufficient balance");
-
-        // Deduct from user balance
-        userBalance[user] -= costUSDC;
-
-        // Approve market to spend USDC and execute buy
-        IERC20(usdcToken).approve(market, costUSDC);
+        IERC20(usdcToken).approve(market, maxCost);
         LSMRMarket(market).buy(isYes, shares);
+
+        // Measure actual cost from balance change
+        uint256 balanceAfter = IERC20(usdcToken).balanceOf(address(this));
+        uint256 actualCost = balanceBefore - balanceAfter;
+
+        // Deduct only what was actually spent
+        userBalance[user] -= actualCost;
 
         emit TradePlaced(user, market, isYes, shares, true);
     }

@@ -23,7 +23,7 @@ contract LSMRMarket {
     uint256 internal constant SCALE_6 = 1e6;
 
     // Dynamic-b thresholds in USDC (6 decimals)
-    uint256[4] public bThresholds;
+    uint256[6] public bThresholds;
     uint8 public currentThresholdIndex;
 
     // --- Events ---
@@ -43,10 +43,12 @@ contract LSMRMarket {
         sN = 0;
         currentThresholdIndex = 0;
 
-        bThresholds[0] = 1_000 * SCALE_6;   // $1,000
-        bThresholds[1] = 10_000 * SCALE_6;   // $10,000
-        bThresholds[2] = 100_000 * SCALE_6;  // $100,000
-        bThresholds[3] = 1_000_000 * SCALE_6; // $1,000,000
+        bThresholds[0] = 500 * SCALE_6;       // $500
+        bThresholds[1] = 2_500 * SCALE_6;     // $2,500
+        bThresholds[2] = 10_000 * SCALE_6;    // $10,000
+        bThresholds[3] = 50_000 * SCALE_6;    // $50,000
+        bThresholds[4] = 250_000 * SCALE_6;   // $250,000
+        bThresholds[5] = 1_000_000 * SCALE_6; // $1,000,000
     }
 
     // --- Core LMSR ---
@@ -104,6 +106,10 @@ contract LSMRMarket {
     function buy(bool isYes, uint256 shares) external {
         require(shares > 0, "LSMRMarket: zero shares");
 
+        // Update b before cost calculation so the trade that crosses
+        // a threshold uses the new b for both entry and exit
+        _maybeUpdateB();
+
         uint256 cost18;
         if (isYes) {
             cost18 = getCost(shares, 0);
@@ -125,8 +131,6 @@ contract LSMRMarket {
             sN += shares;
         }
         totalVolume += costUSDC;
-
-        _maybeUpdateB();
 
         emit SharesBought(msg.sender, isYes, shares, costUSDC);
     }
@@ -174,7 +178,7 @@ contract LSMRMarket {
     // --- Dynamic b ---
 
     function _maybeUpdateB() internal {
-        if (currentThresholdIndex >= 4) return;
+        if (currentThresholdIndex >= 6) return;
 
         if (totalVolume >= bThresholds[currentThresholdIndex]) {
             uint256 oldB = b;

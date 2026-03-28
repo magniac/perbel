@@ -2,15 +2,19 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { getFactoryContract } from "@/lib/contracts";
 import { NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request: Request) {
   const supabase = createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
 
   if (authError || !user) {
+    console.log("[approve] auth error:", authError?.message);
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   // Admin check
+  console.log("[approve] user.id:", user.id, "ADMIN_USER_ID:", process.env.ADMIN_USER_ID);
   if (user.id !== process.env.ADMIN_USER_ID) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -36,9 +40,11 @@ export async function POST(request: Request) {
 
   try {
     const factory = getFactoryContract(true);
+    console.log("[approve] market.proposal_id:", market.proposal_id, "marketId:", marketId, "action:", action);
 
     if (action === "approve") {
       const tx = await factory.approveMarket(market.proposal_id);
+      console.log("[approve] tx sent:", tx.hash);
       const receipt = await tx.wait();
 
       // Get the deployed market address from the factory

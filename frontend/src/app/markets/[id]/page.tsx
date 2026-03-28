@@ -26,11 +26,12 @@ export default function MarketDetailPage() {
   const params = useParams();
   const marketId = params.id as string;
   const [market, setMarket] = useState<Market | null>(null);
-  const [trades] = useState<Trade[]>([]);
+  const [trades, setTrades] = useState<Trade[]>([]);
   const [loading, setLoading] = useState(true);
+  const [chartRefreshKey, setChartRefreshKey] = useState(0);
 
   const fetchMarket = useCallback(() => {
-    fetch("/api/markets")
+    fetch("/api/markets", { cache: "no-store" })
       .then((res) => res.json())
       .then((markets) => {
         const found = Array.isArray(markets)
@@ -42,9 +43,25 @@ export default function MarketDetailPage() {
       .catch(() => setLoading(false));
   }, [marketId]);
 
+  const fetchTrades = useCallback(() => {
+    fetch(`/api/markets/${marketId}/trades?t=${Date.now()}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        setTrades(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+  }, [marketId]);
+
   useEffect(() => {
     fetchMarket();
-  }, [fetchMarket]);
+    fetchTrades();
+  }, [fetchMarket, fetchTrades]);
+
+  const handleTradeComplete = () => {
+    fetchMarket();
+    fetchTrades();
+    setChartRefreshKey((k) => k + 1);
+  };
 
   if (loading) {
     return <div className="text-gray-500 text-sm">Loading market...</div>;
@@ -68,7 +85,7 @@ export default function MarketDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <PriceChart marketId={marketId} />
+          <PriceChart marketId={marketId} refreshKey={chartRefreshKey} />
 
           {/* Recent trades */}
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-5">
@@ -100,7 +117,7 @@ export default function MarketDetailPage() {
             marketId={marketId}
             yesPrice={market.yes_price}
             noPrice={market.no_price}
-            onTradeComplete={fetchMarket}
+            onTradeComplete={handleTradeComplete}
           />
         </div>
       </div>

@@ -2,6 +2,8 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { getFactoryContract } from "@/lib/contracts";
 import { NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request: Request) {
   const supabase = createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -25,8 +27,19 @@ export async function POST(request: Request) {
     const tx = await factory.proposeMarket(question.trim());
     const receipt = await tx.wait();
 
-    // Parse proposal ID from event logs
-    const proposalId = receipt.logs?.[0]?.args?.[0] ?? 0;
+    // Parse proposal ID from MarketProposed event
+    let proposalId = 0;
+    for (const log of receipt.logs ?? []) {
+      try {
+        const parsed = factory.interface.parseLog({ topics: log.topics as string[], data: log.data });
+        if (parsed?.name === "MarketProposed") {
+          proposalId = Number(parsed.args[0]);
+          break;
+        }
+      } catch {
+        // Not a factory event, skip
+      }
+    }
 
     // Store in Supabase
     const service = createServiceClient();

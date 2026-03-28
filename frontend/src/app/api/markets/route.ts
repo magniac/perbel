@@ -2,6 +2,8 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { getMarketContract, priceToNumber } from "@/lib/contracts";
 import { NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const service = createServiceClient();
 
